@@ -1,0 +1,59 @@
+name: Build UWP
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Select installed UAP platform version
+        shell: pwsh
+        run: |
+          $uapRoot = 'C:\Program Files (x86)\Windows Kits\10\Platforms\UAP'
+          $v = '10.0.19041.0'
+          if (Test-Path $uapRoot) {
+            $versions = Get-ChildItem $uapRoot -Directory |
+              ForEach-Object { $_.Name } |
+              Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' } |
+              Sort-Object { [version]$_ } -Descending
+            if ($versions) { $v = $versions[0] }
+          }
+          Write-Host "Selected UAP platform version: $v"
+          "TargetPlatformVersion=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build HydrViewerUWP (x64 Release)
+        run: >
+          msbuild HydrViewerUWP/HydrViewerUWP.csproj
+          /p:Configuration=Release
+          /p:Platform=x64
+          /p:TargetPlatformVersion=${{ env.TargetPlatformVersion }}
+          /p:AppxBundle=Never
+          /verbosity:normal
+          /nologo
+
+      - name: List build output
+        shell: pwsh
+        run: |
+          if (Test-Path HydrViewerUWP/bin/x64/Release) {
+            Get-ChildItem -Recurse HydrViewerUWP/bin/x64/Release | Select-Object -ExpandProperty FullName
+          } else {
+            Write-Host "Build output directory not found"
+          }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HydrViewerUWP-x64-Release
+          path: HydrViewerUWP/bin/x64/Release/
+          if-no-files-found: warn
