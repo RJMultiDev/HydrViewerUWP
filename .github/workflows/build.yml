@@ -58,6 +58,43 @@ jobs:
           if ($count -lt 1) { throw "No reference DLLs found in $refDir" }
           Write-Host "Reference assemblies available: $count"
 
+      - name: Diagnose Windows.Data.Pdf metadata
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Write-Host "=== Installed UAP platform versions ==="
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Platforms\UAP' -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          $refBase = "C:\Program Files (x86)\Windows Kits\10\References\$env:TargetPlatformVersion"
+          Write-Host "=== Contract folders under $refBase ==="
+          Get-ChildItem $refBase -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+          $uac = Get-ChildItem "$refBase\Windows.Foundation.UniversalApiContract" -Recurse -Filter *.winmd -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $uac) { Write-Host "UniversalApiContract winmd not found"; exit 0 }
+          Write-Host "=== UAC winmd: $($uac.FullName) ==="
+          try {
+            $fs = [System.IO.File]::OpenRead($uac.FullName)
+            $pe = New-Object System.Reflection.PortableExecutable.PEReader($fs)
+            $mr = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
+            foreach ($th in @($mr.TypeDefinitions)) {
+              $td = $mr.GetTypeDefinition($th)
+              if ($mr.GetString($td.Namespace) -eq 'Windows.Data.Pdf') {
+                Write-Host ("TYPE " + $mr.GetString($td.Name))
+                foreach ($mh in @($td.GetMethods())) { Write-Host ("  METHOD " + $mr.GetString($mr.GetMethodDefinition($mh).Name)) }
+                foreach ($ph in @($td.GetProperties())) { Write-Host ("  PROP " + $mr.GetString($mr.GetPropertyDefinition($ph).Name)) }
+              }
+            }
+            $fs.Close()
+          } catch {
+            Write-Host "Metadata dump failed: $($_.Exception.Message)"
+            try {
+              $bytes = [System.IO.File]::ReadAllBytes($uac.FullName)
+              $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+              foreach ($n in @('GetPageAsync','OpenFromStreamAsync','OpenFromStorageFileAsync','PageCount')) {
+                $status = if ($text.Contains($n)) { 'FOUND' } else { 'MISSING' }
+                Write-Host ("STRING $n : $status")
+              }
+            } catch { Write-Host "String search failed: $($_.Exception.Message)" }
+          }
+
       - name: Build HydrViewerUWP (x64 Release)
         run: >
           msbuild HydrViewerUWP/HydrViewerUWP.csproj

@@ -11,6 +11,7 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using Windows.UI;
+using Windows.UI.Core;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -56,6 +57,8 @@ namespace HydrViewerUWP
         private CancellationTokenSource _scheduleCts;
         private bool _isRenderingVisible;
         private bool _scrollDirty;
+        private bool _pageNumberBoxFocused;
+        private bool _isDarkTheme;
 
         /// <summary>Per-page view state (layout + cached bitmaps + thumbnail).</summary>
         private sealed class PageView
@@ -77,8 +80,14 @@ namespace HydrViewerUWP
         public MainPage()
         {
             this.InitializeComponent();
+            PageNumberBox.GotFocus += PageNumberBox_GotFocus;
             UpdateRenderScale();
             UpdateZoomLabel();
+        }
+
+        private void PageNumberBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            _pageNumberBoxFocused = true;
         }
 
         // The App forwards launch arguments (a file path or URI) here so a PDF can
@@ -123,7 +132,7 @@ namespace HydrViewerUWP
             LoadingBar.Visibility = Visibility.Visible;
             try
             {
-                var doc = await PdfDocument.OpenFromFileAsync(file);
+                var doc = await PdfDocument.OpenFromStorageFileAsync(file);
                 await InitializeDocumentAsync(doc, file.Name);
             }
             catch (Exception ex)
@@ -517,7 +526,7 @@ namespace HydrViewerUWP
             if (first >= 0 && first < _pages.Count)
             {
                 _currentPageIndex = first;
-                if (!PageNumberBox.IsKeyboardFocused)
+                if (!_pageNumberBoxFocused)
                 {
                     PageNumberBox.Text = (first + 1).ToString();
                 }
@@ -564,6 +573,7 @@ namespace HydrViewerUWP
 
         private void PageNumberBox_LostFocus(object sender, RoutedEventArgs e)
         {
+            _pageNumberBoxFocused = false;
             CommitPageNumber();
         }
 
@@ -714,12 +724,8 @@ namespace HydrViewerUWP
 
         private void ThemeButton_Click(object sender, RoutedEventArgs e)
         {
-            var app = Application.Current as App;
-            if (app != null)
-            {
-                app.RequestedTheme =
-                    app.RequestedTheme == ElementTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
-            }
+            _isDarkTheme = !_isDarkTheme;
+            this.RequestedTheme = _isDarkTheme ? ElementTheme.Dark : ElementTheme.Light;
         }
 
         private void FullscreenButton_Click(object sender, RoutedEventArgs e) => TogglePresentation();
@@ -755,6 +761,16 @@ namespace HydrViewerUWP
         // Keyboard
         // ---------------------------------------------------------------------
 
+        private static bool IsCtrlPressed()
+        {
+            var coreWindow = Window.Current != null ? Window.Current.CoreWindow : null;
+            if (coreWindow == null)
+            {
+                return false;
+            }
+            return (coreWindow.GetKeyState(Windows.System.VirtualKey.Control) & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down;
+        }
+
         private void Page_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             // Don't hijack keys while the user is typing a page number.
@@ -765,7 +781,7 @@ namespace HydrViewerUWP
 
             var key = e.Key;
 
-            if (e.KeyStatus.IsCtrlPressed)
+            if (IsCtrlPressed())
             {
                 switch (key)
                 {
@@ -774,7 +790,6 @@ namespace HydrViewerUWP
                         e.Handled = true;
                         return;
                     case Windows.System.VirtualKey.Add:
-                    case Windows.System.VirtualKey.Equal:
                         _ = ApplyZoom(_zoom * ZoomStep);
                         e.Handled = true;
                         return;
