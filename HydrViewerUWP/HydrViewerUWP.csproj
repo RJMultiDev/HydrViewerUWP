@@ -73,6 +73,16 @@
       <HintPath>$(UwpRefDir)\mscorlib.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- netstandard.dll (Version=2.0.0.0, PublicKeyToken=cc7b13ffcd2ddd51) is the
+         type-forwarding facade over the System.* reference assemblies below. csc tolerates
+         its absence, but the XAML markup compiler (MarkupCompilePass2 / WMC) builds a full
+         type-universe from the reference set and fails with
+         WMC1006 "Type universe cannot resolve assembly: netstandard, Version=2.0.0.0"
+         unless the facade is referenced explicitly. -->
+    <Reference Include="netstandard">
+      <HintPath>$(UwpRefDir)\netstandard.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Microsoft.CSharp">
       <HintPath>$(UwpRefDir)\Microsoft.CSharp.dll</HintPath>
       <Private>false</Private>
