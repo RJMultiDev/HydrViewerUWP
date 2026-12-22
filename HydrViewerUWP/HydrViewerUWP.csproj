@@ -66,7 +66,13 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- UWP .NET Core reference assemblies (Microsoft.NETCore.UniversalWindowsPlatform).
-         Required so the C# compiler and the XAML type-universe can resolve System.* types. -->
+         Required so the C# compiler and the XAML type-universe can resolve System.* types.
+         mscorlib supplies the core types (System.Object, System.String, ...) that the WinRT
+         metadata and the facade assemblies (System.Runtime, netstandard) forward to. -->
+    <Reference Include="mscorlib">
+      <HintPath>$(UwpRefDir)\mscorlib.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Microsoft.CSharp">
       <HintPath>$(UwpRefDir)\Microsoft.CSharp.dll</HintPath>
       <Private>false</Private>
