@@ -132,7 +132,7 @@ namespace HydrViewerUWP
             LoadingBar.Visibility = Visibility.Visible;
             try
             {
-                var doc = await PdfDocument.OpenFromStorageFileAsync(file);
+                var doc = await PdfDocument.LoadFromFileAsync(file);
                 await InitializeDocumentAsync(doc, file.Name);
             }
             catch (Exception ex)
@@ -182,7 +182,7 @@ namespace HydrViewerUWP
                         writer.DetachStream();
                         stream.Seek(0);
 
-                        var doc = await PdfDocument.OpenFromStreamAsync(stream);
+                        var doc = await PdfDocument.LoadFromStreamAsync(stream);
                         await InitializeDocumentAsync(doc, System.IO.Path.GetFileName(url.Split('?')[0]));
                     }
                 }
@@ -231,7 +231,7 @@ namespace HydrViewerUWP
                 double aspect = 1.4142; // default: A4 portrait
                 try
                 {
-                    var page = await doc.GetPageAsync(i);
+                    var page = await doc.GetPage(i);
                     if (page != null && page.Size.Width > 0)
                     {
                         aspect = page.Size.Height / page.Size.Width;
@@ -447,7 +447,7 @@ namespace HydrViewerUWP
             try
             {
                 var token = _renderCts != null ? _renderCts.Token : CancellationToken.None;
-                var page = await _document.GetPageAsync((uint)index);
+                var page = await _document.GetPage((uint)index);
                 var bmp = await _renderer.RenderAsync(page, targetWidth, token);
                 if (bmp != null)
                 {
@@ -703,7 +703,7 @@ namespace HydrViewerUWP
 
                 try
                 {
-                    var page = await _document.GetPageAsync((uint)idx);
+                    var page = await _document.GetPage((uint)idx);
                     var bmp = await _renderer.RenderAsync(page, 336, CancellationToken.None);
                     if (bmp != null)
                     {
