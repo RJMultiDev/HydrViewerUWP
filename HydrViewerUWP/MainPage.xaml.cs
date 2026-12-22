@@ -231,7 +231,7 @@ namespace HydrViewerUWP
                 double aspect = 1.4142; // default: A4 portrait
                 try
                 {
-                    var page = await doc.GetPage(i);
+                    var page = doc.GetPage(i);
                     if (page != null && page.Size.Width > 0)
                     {
                         aspect = page.Size.Height / page.Size.Width;
@@ -447,7 +447,7 @@ namespace HydrViewerUWP
             try
             {
                 var token = _renderCts != null ? _renderCts.Token : CancellationToken.None;
-                var page = await _document.GetPage((uint)index);
+                var page = _document.GetPage((uint)index);
                 var bmp = await _renderer.RenderAsync(page, targetWidth, token);
                 if (bmp != null)
                 {
@@ -703,7 +703,7 @@ namespace HydrViewerUWP
 
                 try
                 {
-                    var page = await _document.GetPage((uint)idx);
+                    var page = _document.GetPage((uint)idx);
                     var bmp = await _renderer.RenderAsync(page, 336, CancellationToken.None);
                     if (bmp != null)
                     {
