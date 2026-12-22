@@ -122,11 +122,11 @@ jobs:
           }
           $targets = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Microsoft\VisualStudio\v18.0\AppxPackage\Microsoft.AppXPackage.Targets'
           if (Test-Path $targets) {
-            Write-Host "=== AppxPackagePayload references in Microsoft.AppXPackage.Targets ==="
             $ln = Get-Content $targets
-            for ($i = 0; $i -lt $ln.Count; $i++) {
-              if ($ln[$i] -match 'AppxPackagePayload') { "{0}: {1}" -f ($i + 1), $ln[$i].Trim() }
-            }
+            Write-Host "=== _ComputeAppxPackagePayload (lines 2000-2092) ==="
+            for ($i = 1999; $i -lt 2092 -and $i -lt $ln.Count; $i++) { "{0}: {1}" -f ($i + 1), $ln[$i] }
+            Write-Host "=== validation/packaging region (lines 3500-3560) ==="
+            for ($i = 3499; $i -lt 3560 -and $i -lt $ln.Count; $i++) { "{0}: {1}" -f ($i + 1), $ln[$i] }
           } else {
             Write-Host "AppxPackage.Targets not found at $targets"
           }
