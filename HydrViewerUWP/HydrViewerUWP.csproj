@@ -16,6 +16,12 @@
     <FileAlignment>512</FileAlignment>
     <ProjectTypeGuids>{A5A43C5B-DE2A-4C0C-9213-0A381AF9435A};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- .NET Core reference assemblies for the UWP surface, supplied by the
+         Microsoft.NETCore.UniversalWindowsPlatform NuGet package. The package is
+         restored into the solution-level packages folder by the CI workflow. -->
+    <UwpRefDir>$(MSBuildThisFileDirectory)..\packages\Microsoft.NETCore.UniversalWindowsPlatform.6.2.9\ref\uap10.0.15138</UwpRefDir>
+  </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|x86' ">
     <DebugSymbols>true</DebugSymbols>
     <OutputPath>bin\x86\Debug\</OutputPath>
@@ -59,6 +65,235 @@
     <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
   <ItemGroup>
+    <!-- UWP .NET Core reference assemblies (Microsoft.NETCore.UniversalWindowsPlatform).
+         Required so the C# compiler and the XAML type-universe can resolve System.* types. -->
+    <Reference Include="Microsoft.CSharp">
+      <HintPath>$(UwpRefDir)\Microsoft.CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System">
+      <HintPath>$(UwpRefDir)\System.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Collections">
+      <HintPath>$(UwpRefDir)\System.Collections.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Collections.Concurrent">
+      <HintPath>$(UwpRefDir)\System.Collections.Concurrent.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.ComponentModel.Annotations">
+      <HintPath>$(UwpRefDir)\System.ComponentModel.Annotations.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.ComponentModel.EventBasedAsync">
+      <HintPath>$(UwpRefDir)\System.ComponentModel.EventBasedAsync.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.ComponentModel.Primitives">
+      <HintPath>$(UwpRefDir)\System.ComponentModel.Primitives.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Data.Common">
+      <HintPath>$(UwpRefDir)\System.Data.Common.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Diagnostics.Contracts">
+      <HintPath>$(UwpRefDir)\System.Diagnostics.Contracts.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Diagnostics.Debug">
+      <HintPath>$(UwpRefDir)\System.Diagnostics.Debug.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Diagnostics.Tools">
+      <HintPath>$(UwpRefDir)\System.Diagnostics.Tools.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Dynamic.Runtime">
+      <HintPath>$(UwpRefDir)\System.Dynamic.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Globalization">
+      <HintPath>$(UwpRefDir)\System.Globalization.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.IO">
+      <HintPath>$(UwpRefDir)\System.IO.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.IO.IsolatedStorage">
+      <HintPath>$(UwpRefDir)\System.IO.IsolatedStorage.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Linq">
+      <HintPath>$(UwpRefDir)\System.Linq.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Linq.Expressions">
+      <HintPath>$(UwpRefDir)\System.Linq.Expressions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Linq.Queryable">
+      <HintPath>$(UwpRefDir)\System.Linq.Queryable.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Net.Http">
+      <HintPath>$(UwpRefDir)\System.Net.Http.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Net.Requests">
+      <HintPath>$(UwpRefDir)\System.Net.Requests.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Net.WebSockets">
+      <HintPath>$(UwpRefDir)\System.Net.WebSockets.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Net.WebSockets.Client">
+      <HintPath>$(UwpRefDir)\System.Net.WebSockets.Client.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Numerics">
+      <HintPath>$(UwpRefDir)\System.Numerics.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Numerics.Vectors">
+      <HintPath>$(UwpRefDir)\System.Numerics.Vectors.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.ObjectModel">
+      <HintPath>$(UwpRefDir)\System.ObjectModel.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Reflection">
+      <HintPath>$(UwpRefDir)\System.Reflection.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Reflection.Extensions">
+      <HintPath>$(UwpRefDir)\System.Reflection.Extensions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Reflection.TypeExtensions">
+      <HintPath>$(UwpRefDir)\System.Reflection.TypeExtensions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Resources.ResourceManager">
+      <HintPath>$(UwpRefDir)\System.Resources.ResourceManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime">
+      <HintPath>$(UwpRefDir)\System.Runtime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.Extensions">
+      <HintPath>$(UwpRefDir)\System.Runtime.Extensions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.InteropServices">
+      <HintPath>$(UwpRefDir)\System.Runtime.InteropServices.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.InteropServices.WindowsRuntime">
+      <HintPath>$(UwpRefDir)\System.Runtime.InteropServices.WindowsRuntime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.Numerics">
+      <HintPath>$(UwpRefDir)\System.Runtime.Numerics.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.Serialization.Json">
+      <HintPath>$(UwpRefDir)\System.Runtime.Serialization.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.Serialization.Primitives">
+      <HintPath>$(UwpRefDir)\System.Runtime.Serialization.Primitives.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.Serialization.Xml">
+      <HintPath>$(UwpRefDir)\System.Runtime.Serialization.Xml.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.WindowsRuntime">
+      <HintPath>$(UwpRefDir)\System.Runtime.WindowsRuntime.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Runtime.WindowsRuntime.UI.Xaml">
+      <HintPath>$(UwpRefDir)\System.Runtime.WindowsRuntime.UI.Xaml.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Security">
+      <HintPath>$(UwpRefDir)\System.Security.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Security.SecureString">
+      <HintPath>$(UwpRefDir)\System.Security.SecureString.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Text.Encoding">
+      <HintPath>$(UwpRefDir)\System.Text.Encoding.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Text.Encoding.Extensions">
+      <HintPath>$(UwpRefDir)\System.Text.Encoding.Extensions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Text.RegularExpressions">
+      <HintPath>$(UwpRefDir)\System.Text.RegularExpressions.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Threading">
+      <HintPath>$(UwpRefDir)\System.Threading.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Threading.Overlapped">
+      <HintPath>$(UwpRefDir)\System.Threading.Overlapped.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Threading.Tasks">
+      <HintPath>$(UwpRefDir)\System.Threading.Tasks.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Threading.Tasks.Parallel">
+      <HintPath>$(UwpRefDir)\System.Threading.Tasks.Parallel.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Threading.Timer">
+      <HintPath>$(UwpRefDir)\System.Threading.Timer.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.ValueTuple">
+      <HintPath>$(UwpRefDir)\System.ValueTuple.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.ReaderWriter">
+      <HintPath>$(UwpRefDir)\System.Xml.ReaderWriter.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.XDocument">
+      <HintPath>$(UwpRefDir)\System.Xml.XDocument.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.XmlDocument">
+      <HintPath>$(UwpRefDir)\System.Xml.XmlDocument.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.XmlSerializer">
+      <HintPath>$(UwpRefDir)\System.Xml.XmlSerializer.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.XPath">
+      <HintPath>$(UwpRefDir)\System.Xml.XPath.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Xml.XPath.XDocument">
+      <HintPath>$(UwpRefDir)\System.Xml.XPath.XDocument.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
@@ -72,6 +307,7 @@
     <AppxManifest Include="Package.appxmanifest">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">

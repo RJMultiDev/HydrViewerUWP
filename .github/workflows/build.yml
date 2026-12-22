@@ -33,6 +33,31 @@ jobs:
           Write-Host "Selected UAP platform version: $v"
           "TargetPlatformVersion=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      - name: Restore UWP .NET reference assemblies
+        shell: pwsh
+        run: |
+          # The classic UWP csproj references the .NET Core ref assemblies supplied by
+          # Microsoft.NETCore.UniversalWindowsPlatform. Fetch the package and lay it out
+          # in the solution-level packages folder the way NuGet restore would, so the
+          # csproj HintPaths (..\packages\Microsoft.NETCore.UniversalWindowsPlatform.6.2.9\...) resolve.
+          $pkgId  = 'Microsoft.NETCore.UniversalWindowsPlatform'
+          $pkgVer = '6.2.9'
+          $dest   = Join-Path $env:GITHUB_WORKSPACE "packages\$pkgId.$pkgVer"
+          $refDir = Join-Path $dest 'ref\uap10.0.15138'
+          if (Test-Path $refDir) {
+            Write-Host "Reference assemblies already present: $refDir"
+          } else {
+            $url = "https://www.nuget.org/api/v2/package/$pkgId/$pkgVer"
+            $zip = Join-Path $env:RUNNER_TEMP "$pkgId.$pkgVer.zip"
+            Write-Host "Downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+            Expand-Archive -Path $zip -DestinationPath $dest -Force
+            Write-Host "Extracted $pkgId $pkgVer to $dest"
+          }
+          $count = (Get-ChildItem $refDir -Filter *.dll).Count
+          if ($count -lt 1) { throw "No reference DLLs found in $refDir" }
+          Write-Host "Reference assemblies available: $count"
+
       - name: Build HydrViewerUWP (x64 Release)
         run: >
           msbuild HydrViewerUWP/HydrViewerUWP.csproj
