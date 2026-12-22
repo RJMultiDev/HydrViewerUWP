@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  IgnorableNamespaces="uap">
+  IgnorableNamespaces="uap mp">
 
   <Identity
     Name="RJMultiDev.HydrViewerUWP"
     Publisher="CN=RJMultiDev"
     Version="1.0.0.0" />
+
+  <!-- The Visual Studio UWP template ships this element by default. The AppX packaging
+       targets (_GenerateAppxPackageRecipeFile / Microsoft.AppXPackage.Targets) require a
+       PhoneIdentity element even for Windows.Universal-only packages; without it the build
+       fails with APPX1673 "App manifest is missing required element 'PhoneIdentity'".
+       The values are inert for a desktop/UWP package (no Windows Phone target family is
+       declared), they only need to be well-formed GUIDs. -->
+  <mp:PhoneIdentity
+    PhoneProductId="85bb87f1-93bb-4973-99ef-2245a4e7f935"
+    PhonePublisherId="b80cdefd-9a25-47f4-98a2-71406ebc035f" />
 
   <Properties>
     <DisplayName>Hydr Viewer</DisplayName>
