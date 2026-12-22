@@ -106,6 +106,43 @@ jobs:
           /verbosity:normal
           /nologo
 
+      - name: Verify package contents
+        shell: pwsh
+        run: |
+          # APPX0703 pre-validation was disabled because it false-positived on the uap:
+          # scale-qualified assets even though the .appxrecipe listed them in the payload.
+          # Prove MakeAppx actually packed them: an .msix is a ZIP, so open it and list
+          # entries, then assert the manifest-referenced images are present.
+          $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $msix) { Write-Host "No .msix found under HydrViewerUWP\AppPackages"; exit 1 }
+          Write-Host "Package: $($msix.FullName) ($([math]::Round($msix.Length/1KB,1)) KB)"
+          # pwsh (PowerShell 7 / .NET Core) usually has ZipFile loaded already; Windows
+          # PowerShell 5.1 needs the FileSystem assembly. Load only if the type is absent.
+          if (-not ('System.IO.Compression.ZipFile' -as [type])) {
+            try { Add-Type -AssemblyName System.IO.Compression.FileSystem }
+            catch { Add-Type -AssemblyName System.IO.Compression }
+          }
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($msix.FullName)
+          $entries = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\','/' })
+          $zip.Dispose()
+          Write-Host "=== $($entries.Count) package entries ==="
+          $entries | Sort-Object | ForEach-Object { Write-Host $_ }
+          $assets = @($entries | Where-Object { $_ -like 'Assets/*' })
+          Write-Host "=== Assets/: $($assets.Count) files ==="
+          $need = @(
+            'Assets/Square150x150Logo.scale-100.png',
+            'Assets/Square44x44Logo.scale-100.png',
+            'Assets/Wide310x150Logo.scale-100.png',
+            'Assets/SplashScreen.scale-100.png',
+            'Assets/StoreLogo.png',
+            'AppxManifest.xml',
+            'resources.pri'
+          )
+          $missing = @($need | Where-Object { $entries -notcontains $_ })
+          if ($missing.Count -gt 0) { Write-Host "MISSING from package: $($missing -join ', ')"; exit 1 }
+          Write-Host "OK: manifest, pri, and all manifest-referenced assets are inside the package."
+
       - name: Diagnose AppX packaging failure
         if: failure()
         shell: pwsh
@@ -148,4 +185,11 @@ jobs:
         with:
           name: HydrViewerUWP-x64-Release
           path: HydrViewerUWP/bin/x64/Release/
+          if-no-files-found: warn
+
+      - name: Upload package layout
+        uses: actions/upload-artifact@v4
+        with:
+          name: HydrViewerUWP-package-x64
+          path: HydrViewerUWP/AppPackages/
           if-no-files-found: warn
