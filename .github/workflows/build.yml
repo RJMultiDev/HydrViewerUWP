@@ -109,26 +109,29 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          # If packaging fails again, dump the exact region of Microsoft.AppXPackage.Targets
-          # that raised the error (APPX1673 surfaced at line 3116) plus the processed
-          # AppxManifest.xml, so the validation condition is visible in the log.
+          # APPX0703 = manifest-referenced assets are "not part of the payload".
+          # Dump (1) the .appxrecipe (authoritative list of payload files),
+          # (2) every AppxPackagePayload reference in the packaging targets (to see how
+          #     the payload is populated), and (3) the output tree (what was staged).
+          $recipe = Get-ChildItem -Recurse HydrViewerUWP\bin -Filter *.appxrecipe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($recipe) {
+            Write-Host "=== recipe file: $($recipe.FullName) ==="
+            Get-Content $recipe.FullName
+          } else {
+            Write-Host "No .appxrecipe found under HydrViewerUWP\bin"
+          }
           $targets = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\MSBuild\Microsoft\VisualStudio\v18.0\AppxPackage\Microsoft.AppXPackage.Targets'
           if (Test-Path $targets) {
-            Write-Host "=== $targets lines 3060-3140 ==="
-            Get-Content $targets | Select-Object -Skip 3059 -First 81 |
-              ForEach-Object -Begin { $n = 3060 } -Process { "{0}: {1}" -f $n, $_; $n++ }
+            Write-Host "=== AppxPackagePayload references in Microsoft.AppXPackage.Targets ==="
+            $ln = Get-Content $targets
+            for ($i = 0; $i -lt $ln.Count; $i++) {
+              if ($ln[$i] -match 'AppxPackagePayload') { "{0}: {1}" -f ($i + 1), $ln[$i].Trim() }
+            }
           } else {
-            Write-Host "AppxPackage.Targets not found at $targets; searching..."
-            Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter Microsoft.AppXPackage.Targets -ErrorAction SilentlyContinue |
-              Select-Object -ExpandProperty FullName
+            Write-Host "AppxPackage.Targets not found at $targets"
           }
-          $manifest = 'HydrViewerUWP\bin\x64\Release\AppxManifest.xml'
-          if (Test-Path $manifest) {
-            Write-Host "=== processed $manifest ==="
-            Get-Content $manifest
-          } else {
-            Write-Host "Processed manifest not found at $manifest"
-          }
+          Write-Host "=== bin/x64/Release tree ==="
+          Get-ChildItem -Recurse HydrViewerUWP\bin\x64\Release -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
 
       - name: List build output
         shell: pwsh
