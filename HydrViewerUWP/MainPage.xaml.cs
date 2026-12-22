@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Data.Pdf;
+using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -12,6 +14,7 @@ using Windows.UI;
 using Windows.UI.Popups;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
 using Windows.UI.Xaml.Media.Imaging;
@@ -597,14 +600,15 @@ namespace HydrViewerUWP
             ZoomText.Text = ((int)Math.Round(_zoom * 100)).ToString() + "%";
         }
 
-        private void FitButton_Click(object sender, RoutedEventArgs e)
+        private void HideFitFlyout()
         {
-            FitFlyout.ShowAt(FitButton);
+            var flyout = FlyoutBase.GetAttachedFlyout(FitButton) as Flyout;
+            flyout?.Hide();
         }
 
         private async void FitWidthButton_Click(object sender, RoutedEventArgs e)
         {
-            FitFlyout.Hide();
+            HideFitFlyout();
             _fitMode = FitMode.Width;
             _zoom = 1.0;
             UpdateZoomLabel();
@@ -614,7 +618,7 @@ namespace HydrViewerUWP
 
         private async void FitPageButton_Click(object sender, RoutedEventArgs e)
         {
-            FitFlyout.Hide();
+            HideFitFlyout();
             _fitMode = FitMode.Page;
             _zoom = 1.0;
             UpdateZoomLabel();

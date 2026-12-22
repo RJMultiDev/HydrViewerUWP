@@ -62,7 +62,7 @@ namespace HydrViewerUWP.Rendering
                     stream.Seek(0);
 
                     var bitmap = new BitmapImage();
-                    await bitmap.SetSourceAsync(stream);
+                    bitmap.SetSource(stream);
                     return bitmap;
                 }
             }
