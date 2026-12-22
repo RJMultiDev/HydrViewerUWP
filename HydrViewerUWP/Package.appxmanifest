@@ -40,7 +40,10 @@
   </Applications>
 
   <Capabilities>
+    <!-- internetClient covers PdfDocument.LoadFromUrlAsync downloads. Local PDFs are
+         opened through FileOpenPicker, which grants per-file access without a
+         capability; "documentsLibrary" is not a valid UWP capability name
+         (APPX0501/C00CE169: violates the enumeration constraint). -->
     <Capability Name="internetClient" />
-    <Capability Name="documentsLibrary" />
   </Capabilities>
 </Package>
