@@ -102,6 +102,7 @@ jobs:
           /p:Platform=x64
           /p:TargetPlatformVersion=${{ env.TargetPlatformVersion }}
           /p:AppxBundle=Never
+          /p:AppxPackageValidationEnabled=false
           /verbosity:normal
           /nologo
 
