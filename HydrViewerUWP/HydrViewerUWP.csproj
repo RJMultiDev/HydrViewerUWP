@@ -364,10 +364,13 @@
     </Page>
   </ItemGroup>
   <ItemGroup>
-    <!-- App manifest tile/splash/logo assets. CopyToOutputDirectory is required so the
-         files are staged into bin\$(Platform)\$(Configuration) and therefore land in the
-         AppxPackagePayload; without it MakeAppx reports APPX0703 ("Manifest references
-         file ... which is not part of the payload"). -->
+    <!-- App manifest tile/splash/logo assets. CopyToOutputDirectory stages these PNGs into
+         bin\$(Platform)\$(Configuration) so the packaging targets pick them up into the
+         AppxPackagePayload and MakeAppx packs them into the .msix. (The earlier APPX0703
+         "not part of the payload" error was a false positive in the pre-pack validation task
+         for the uap: scaled refs; the payload always contained these files. It was resolved
+         by AppxPackageValidationEnabled=false, see the PropertyGroup near the top of this
+         file, not by this CopyToOutputDirectory.) -->
     <Content Include="Assets\Square44x44Logo.scale-100.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
