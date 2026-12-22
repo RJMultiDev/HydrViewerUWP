@@ -310,6 +310,21 @@
 
   </ItemGroup>
   <ItemGroup>
+    <!-- Reference every assembly in the UWP ref folder as well. The C# compiler is
+         satisfied by the hand-picked subset above, but the XAML markup compiler
+         (MarkupCompilePass2 / WMC) walks the full type-forwarder closure of the
+         reference set and fails with WMC1006 ("Type universe cannot resolve assembly:
+         <facade>") when any facade in that closure is unreferenced (netstandard 2.0.0.0,
+         then plain System.ComponentModel 4.0.3.0, ...). netstandard.dll and the System.*
+         refs forward to that broader facade set, so globbing the whole folder guarantees
+         WMC's closure is complete. ResolveAssemblyReference de-duplicates these against
+         the explicit references above; the extra facades are reference-only (Private=false)
+         and add no IL to the output. -->
+    <Reference Include="$(UwpRefDir)\*.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
     </Compile>
