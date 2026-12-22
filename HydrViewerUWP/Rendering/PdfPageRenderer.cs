@@ -56,7 +56,17 @@ namespace HydrViewerUWP.Rendering
                     DestinationHeight = targetHeightPixels
                 };
 
-                using (var stream = new InMemoryRandomAccessStream())
+                // NOTE: the render stream is deliberately NOT disposed on success.
+                // BitmapImage.SetSource decodes lazily - the image reads from this
+                // stream when it is first drawn (and whenever it is re-scaled), so
+                // the stream must outlive this method. Ownership transfers to the
+                // returned BitmapImage, which holds an internal reference to it;
+                // when the caller replaces or drops the bitmap (page turn, zoom,
+                // document close) the stream becomes unreachable and its WinRT
+                // finalizer releases the backing buffer. Disposing it here (the
+                // old "using" block) risked blank pages from a half-decoded image.
+                var stream = new InMemoryRandomAccessStream();
+                try
                 {
                     await page.RenderToStreamAsync(stream, options);
                     stream.Seek(0);
@@ -64,6 +74,13 @@ namespace HydrViewerUWP.Rendering
                     var bitmap = new BitmapImage();
                     bitmap.SetSource(stream);
                     return bitmap;
+                }
+                catch
+                {
+                    // Render or SetSource failed before the bitmap took ownership;
+                    // release the partially-filled stream now instead of leaking it.
+                    stream.Dispose();
+                    throw;
                 }
             }
             catch (OperationCanceledException)
