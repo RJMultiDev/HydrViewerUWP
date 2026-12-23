@@ -106,6 +106,169 @@ jobs:
           /verbosity:normal
           /nologo
 
+      - name: Repackage with matched .NET Core 2.1 payload + Win10-compatible contract refs
+        shell: powershell
+        run: |
+          # Every package this project ever produced crashed on Windows 10 before managed
+          # code could run (WER: HydrViewerUWP.exe, exception 0xe0434352 in KERNELBASE,
+          # no crash.log). Two generation mismatches, both confirmed by inspecting the
+          # build artifacts:
+          #
+          # (A) Contract refs too new for the target OS. The build agent only has the
+          #     Windows SDK 10.0.26100 UAP platform, so the entrypoint assembly stamps
+          #     Windows.Foundation.UniversalApiContract v19 / FoundationContract v4 onto
+          #     itself. Windows 10 19041 ships UPC v10 / Foundation v3 at most, and WinRT
+          #     contract resolution requires OS >= requested version: loading the App type
+          #     (its base type comes from UPC) fails before App.Main and before any
+          #     exception handler is installed -> no crash.log ever. Fix: downgrade the two
+          #     AssemblyRef versions with tools/ContractPatcher. Every API this app uses
+          #     predates v10/v3, so the downgrade is safe.
+          #
+          # (B) Runtime payload generation mismatch. The packaging toolchain resolved the
+          #     app's runtime closure from the agent's machine cache
+          #     (C:\Program Files (x86)\Microsoft SDKs\NuGetPackages) and bundled 1.x-generation
+          #     facades (System.Runtime 4.0.20.0, System.Runtime.WindowsRuntime 4.0.11.0, ...),
+          #     while the entrypoint was compiled against the 6.2.9 ref folder
+          #     (ref\uap10.0.15138 = .NET Core 2.1 generation: System.Runtime 4.2.1.0, ...).
+          #     .NET Core binds strong-named assemblies by exact version -> FileLoadException
+          #     at startup. Fix: replace the managed payload with the official 2.1-generation
+          #     UWP x64 closure from runtime.win10-x64.Microsoft.NETCore.UniversalWindowsPlatform
+          #     6.2.9 (runtimes\win10-x64\lib\uap10.0.15138). Those facades match the
+          #     entrypoint's assembly references exactly and type-forward to
+          #     System.Private.CoreLib v4.0.0.0, which the Microsoft.NET.CoreRuntime.1.1
+          #     framework package (coreclr 4.6.27004 = .NET Core 2.1 generation) provides.
+          #     The bundled clrjit.dll / clrcompression.dll were also 1.x-generation natives
+          #     (1.0.24214); replace them with 2.1-generation ones (clrjit from
+          #     runtime.win-x64.Microsoft.NETCore.App 2.1.30; clrcompression from the rtw64
+          #     package's nativeassets).
+          $ErrorActionPreference = 'Stop'
+          $wt = Join-Path $env:RUNNER_TEMP 'surgery'
+          if (Test-Path $wt) { Remove-Item $wt -Recurse -Force }
+          New-Item -ItemType Directory -Path $wt | Out-Null
+
+          $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $msix) { throw "No .msix found under HydrViewerUWP\AppPackages" }
+          Write-Host "Repacking: $($msix.FullName) ($([math]::Round($msix.Length/1KB,1)) KB)"
+
+          # Official 2.1-generation UWP x64 payload (matches the 6.2.9 ref folder exactly).
+          $payloadZip = Join-Path $wt 'payload.zip'
+          Invoke-WebRequest -Uri 'https://www.nuget.org/api/v2/package/runtime.win10-x64.Microsoft.NETCore.UniversalWindowsPlatform/6.2.9' -OutFile $payloadZip -UseBasicParsing
+          $payloadDir = Join-Path $wt 'payload'
+          Expand-Archive -Path $payloadZip -DestinationPath $payloadDir -Force
+          $libDir = Join-Path $payloadDir 'runtimes\win10-x64\lib\uap10.0.15138'
+          if (-not (Test-Path $libDir)) { throw "payload lib folder missing: $libDir" }
+
+          # 2.1-generation JIT (the bundled one was 1.0.24214, i.e. from 2016).
+          $jitZip = Join-Path $wt 'jit.zip'
+          Invoke-WebRequest -Uri 'https://www.nuget.org/api/v2/package/runtime.win-x64.Microsoft.NETCore.App/2.1.30' -OutFile $jitZip -UseBasicParsing
+          $jitDir = Join-Path $wt 'jit'
+          Expand-Archive -Path $jitZip -DestinationPath $jitDir -Force
+          $jitDll = Join-Path $jitDir 'runtimes\win-x64\native\clrjit.dll'
+          if (-not (Test-Path $jitDll)) { throw "clrjit.dll not found in runtime.win-x64.Microsoft.NETCore.App 2.1.30" }
+          Write-Host ("New clrjit.dll file version: " + (Get-Item $jitDll).VersionInfo.FileVersion)
+
+          # Extract the package produced by msbuild (still unsigned; the next step signs it).
+          $pkgDir = Join-Path $wt 'pkg'
+          $msixZip = Join-Path $wt 'package.zip'
+          Copy-Item $msix.FullName $msixZip
+          Expand-Archive -Path $msixZip -DestinationPath $pkgDir -Force
+          # Drop stale package-integrity parts: they hash the pre-replacement payload and
+          # MakeAppx regenerates them during pack / signtool re-adds them during sign.
+          foreach ($stale in 'AppxBlockMap.xml', 'AppxSignature.p7x', 'AppxMetadata\CodeIntegrity.cat') {
+            $p = Join-Path $pkgDir $stale
+            if (Test-Path $p) { Remove-Item $p -Force }
+          }
+          foreach ($n in 'clrjit.dll', 'clrcompression.dll') {
+            $p = Join-Path $pkgDir $n
+            if (Test-Path $p) { Write-Host ("Old $n file version: " + (Get-Item $p).VersionInfo.FileVersion) }
+          }
+
+          # Transitive closure of the entrypoint's assembly references, computed offline
+          # against the rtw64 payload (40 assemblies; every version verified to match the
+          # entrypoint's AssemblyRefs exactly).
+          $closure = @(
+            'Microsoft.Win32.Primitives','System.Buffers','System.Collections',
+            'System.Collections.Concurrent','System.Collections.NonGeneric',
+            'System.Diagnostics.Debug','System.Diagnostics.DiagnosticSource',
+            'System.Diagnostics.Tools','System.Diagnostics.Tracing','System.IO.FileSystem',
+            'System.Linq','System.Memory','System.Net.Http','System.Net.Primitives',
+            'System.Net.Security','System.ObjectModel','System.Private.Uri',
+            'System.Resources.ResourceManager','System.Runtime','System.Runtime.Extensions',
+            'System.Runtime.InteropServices','System.Runtime.InteropServices.RuntimeInformation',
+            'System.Runtime.InteropServices.WindowsRuntime','System.Runtime.Numerics',
+            'System.Runtime.WindowsRuntime','System.Runtime.WindowsRuntime.UI.Xaml',
+            'System.Security.Claims','System.Security.Cryptography.Algorithms',
+            'System.Security.Cryptography.Cng','System.Security.Cryptography.Csp',
+            'System.Security.Cryptography.Encoding','System.Security.Cryptography.Primitives',
+            'System.Security.Cryptography.X509Certificates','System.Security.Principal',
+            'System.Security.Principal.Windows','System.Text.Encoding.Extensions',
+            'System.Threading','System.Threading.Tasks','System.Threading.Thread',
+            'System.Threading.ThreadPool'
+          )
+          foreach ($n in $closure) {
+            $src = Join-Path $libDir "$n.dll"
+            if (-not (Test-Path $src)) { throw "payload is missing $n.dll" }
+            Copy-Item $src (Join-Path $pkgDir "$n.dll") -Force
+          }
+          Copy-Item (Join-Path $payloadDir 'runtimes\win10-x64\nativeassets\uap10.0.15138\clrcompression.dll') (Join-Path $pkgDir 'clrcompression.dll') -Force
+          Copy-Item $jitDll (Join-Path $pkgDir 'clrjit.dll') -Force
+          Write-Host "Payload replaced: $($closure.Count) managed assemblies + clrjit.dll + clrcompression.dll"
+
+          # Downgrade the WinRT contract references in the entrypoint assembly.
+          $ep = Join-Path $pkgDir 'entrypoint\HydrViewerUWP.exe'
+          if (-not $ep -or -not (Test-Path $ep)) { throw "entrypoint assembly missing: $ep" }
+          dotnet run --project tools/ContractPatcher -c Release -- --patch $ep
+          if ($LASTEXITCODE -ne 0) { throw "ContractPatcher failed" }
+
+          # Repack and put the result back where the signing step expects it.
+          $makeappx = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\MakeAppx.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+          if (-not $makeappx) { throw "MakeAppx.exe not found under Windows Kits" }
+          $newMsix = Join-Path $wt 'repacked.msix'
+          & $makeappx pack /d $pkgDir /p $newMsix
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $newMsix)) { throw "MakeAppx pack failed (exit $LASTEXITCODE)" }
+          Copy-Item $newMsix $msix.FullName -Force
+          Write-Host "Repacked in place: $($msix.FullName) ($([math]::Round((Get-Item $msix.FullName).Length/1KB,1)) KB)"
+
+          # Verify the final package: contract refs downgraded, payload versions match refs.
+          $vDir = Join-Path $wt 'verify'
+          $vZip = Join-Path $wt 'verify.zip'
+          Copy-Item $msix.FullName $vZip
+          Expand-Archive -Path $vZip -DestinationPath $vDir -Force
+          $expected = @{
+            'System.Runtime' = '4.2.1.0'
+            'System.Collections' = '4.1.1.0'
+            'System.Threading' = '4.1.1.0'
+            'System.Threading.Tasks' = '4.1.1.0'
+            'System.Diagnostics.Debug' = '4.1.1.0'
+            'System.Diagnostics.Tools' = '4.1.1.0'
+            'System.Runtime.Extensions' = '4.2.1.0'
+            'System.Linq' = '4.2.1.0'
+            'System.IO.FileSystem' = '4.1.1.0'
+            'System.Net.Http' = '4.2.1.1'
+            'System.Runtime.WindowsRuntime' = '4.0.14.0'
+            'System.Runtime.WindowsRuntime.UI.Xaml' = '4.0.4.0'
+            'System.Runtime.InteropServices.WindowsRuntime' = '4.0.3.0'
+            'Windows.Foundation.UniversalApiContract' = '10.0.0.0'
+            'Windows.Foundation.FoundationContract' = '3.0.0.0'
+          }
+          $refLines = @(dotnet run --project tools/ContractPatcher -c Release -- --list (Join-Path $vDir 'entrypoint\HydrViewerUWP.exe') |
+            Where-Object { $_ -like 'REF *' })
+          $fail = @()
+          foreach ($line in $refLines) {
+            $parts = $line.Split(' ', 3)
+            if ($parts.Count -lt 3) { $fail += "unparsable ref line: $line"; continue }
+            $name = $parts[1]; $ver = $parts[2]
+            if (-not $expected.ContainsKey($name)) { $fail += "unexpected ref $name v$ver"; continue }
+            if ($expected[$name] -ne $ver) { $fail += "$name expected v$($expected[$name]) but package has v$ver" }
+          }
+          foreach ($n in $closure) {
+            if (-not (Test-Path (Join-Path $vDir "$n.dll"))) { $fail += "missing $n.dll in package" }
+          }
+          if ($fail.Count -gt 0) { $fail | ForEach-Object { Write-Host "VERIFY FAIL: $_" }; throw "package verification failed" }
+          Write-Host "VERIFY OK: $($refLines.Count) entrypoint refs at expected versions; all $($closure.Count) payload assemblies present."
+
       - name: Sign package with test certificate
         shell: powershell
         run: |
