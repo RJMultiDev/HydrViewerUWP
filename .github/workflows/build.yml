@@ -113,69 +113,93 @@ jobs:
           # 0x800B0100 "not signed with a trusted certificate". Sign it with a
           # throwaway self-signed test certificate so the artifact is installable
           # once the user trusts the exported public certificate (.cer). This is a
-          # TEST identity only -- it is not, and must not be, a real publisher.
+          # TEST identity only; it is not, and must not be, a real publisher.
           # Use Windows PowerShell 5.1: New-SelfSignedCertificate / Export-Certificate
           # live in the WinPS PKI module and are not guaranteed under pwsh (Core).
           #
-          # Two certificate variants are tried, legacy CSP first: keys created by
-          # New-SelfSignedCertificate under CNG (the default) make signtool fail with
-          # "SignerSign() failed (-2147024885/0x8007000b)" on some SDK builds, while
-          # the classic CSP provider signs reliably. Every installed signtool version
-          # is offered as a fallback, newest first.
+          # signtool 10.0.26100 on windows-latest fails with "SignerSign() failed
+          # (-2147024885/0x8007000b)" for BOTH CSP- and CNG-created certificates
+          # (run 51245901022), so this step walks a matrix of workarounds and stops
+          # at the first success:
+          #   credential: /sha1 thumbprint, then an exported PFX (/f /p)
+          #   target:     the .msix itself, then a copy renamed to .appx (signtool
+          #               may only special-case the .appx extension for Appx signing)
+          # If every combination fails, one attempt is repeated with /debug and the
+          # tail of that trace is printed so the failing CAPI call can be identified.
+          $ErrorActionPreference = 'Continue'
           $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $msix) { throw "No .msix found to sign" }
-          Write-Host "Package to sign: $($msix.FullName)"
+          Write-Host "Package to sign: $($msix.FullName) ($([math]::Round($msix.Length/1KB,1)) KB)"
 
-          $signtools = @(Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending)
-          if ($signtools.Count -lt 1) { throw "signtool.exe not found under Windows Kits" }
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+          if (-not $signtool) { throw "signtool.exe not found under Windows Kits" }
+          Write-Host "signtool: $signtool"
 
           $certs = @()
           try {
-            $certs += New-SelfSignedCertificate `
-              -Subject "CN=HydrViewerUWP Test Signing" `
-              -CertStoreLocation "Cert:\CurrentUser\My" `
-              -FriendlyName "HydrViewerUWP TEST (legacy CSP)" `
-              -KeyUsage DigitalSignature `
-              -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
-              -Provider "Microsoft Enhanced Cryptographic Provider v1.0"
+            $certs += New-SelfSignedCertificate -Subject "CN=HydrViewerUWP Test Signing" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST (legacy CSP)" -KeyUsage DigitalSignature -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") -Provider "Microsoft Enhanced Cryptographic Provider v1.0"
           } catch { Write-Host "CSP cert creation failed: $($_.Exception.Message)" }
           try {
-            $certs += New-SelfSignedCertificate `
-              -Subject "CN=HydrViewerUWP Test Signing" `
-              -CertStoreLocation "Cert:\CurrentUser\My" `
-              -FriendlyName "HydrViewerUWP TEST (CNG)" `
-              -KeyAlgorithm RSA -HashAlgorithm SHA256 `
-              -KeyUsage DigitalSignature `
-              -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+            $certs += New-SelfSignedCertificate -Subject "CN=HydrViewerUWP Test Signing" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST (CNG)" -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage DigitalSignature -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
           } catch { Write-Host "CNG cert creation failed: $($_.Exception.Message)" }
           if ($certs.Count -lt 1) { throw "Could not create any test certificate" }
 
+          # Copy renamed to .appx, in case signtool's Appx handling keys off the extension.
+          $appxCopy = Join-Path $env:RUNNER_TEMP "HydrViewerUWP-sign-test.appx"
+          Copy-Item $msix.FullName $appxCopy -Force
+          $targets = @($msix.FullName, $appxCopy)
+
+          $pfxPassword = "HydrTest!2026"
+          $securePassword = ConvertTo-SecureString $pfxPassword -AsPlainText -Force
           $signed = $false
+          $signedTarget = $null
+          $usedCert = $null
+
           foreach ($cert in $certs) {
-            Write-Host "Trying cert $($cert.Thumbprint) ($($cert.FriendlyName))"
-            foreach ($st in $signtools) {
-              Write-Host "  signtool: $($st.FullName)"
-              & $st.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix.FullName
-              if ($LASTEXITCODE -eq 0) {
-                $signed = $true
-                Write-Host "  signed OK"
-                & $st.FullName verify /v $msix.FullName
-                break
-              }
-              Write-Host "  sign failed (exit $LASTEXITCODE)"
-            }
             if ($signed) { break }
+            Write-Host "=== cert $($cert.Thumbprint) ($($cert.FriendlyName)) ==="
+
+            $pfx = Join-Path $env:RUNNER_TEMP "HydrViewerUWP-sign-test.pfx"
+            $havePfx = $true
+            try { Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $securePassword | Out-Null }
+            catch { Write-Host "PFX export failed: $($_.Exception.Message)"; $havePfx = $false }
+
+            foreach ($target in $targets) {
+              if ($signed) { break }
+              Write-Host "ATTEMPT /sha1 -> $target"
+              & $signtool sign /v /fd SHA256 /sha1 $cert.Thumbprint $target
+              if ($LASTEXITCODE -eq 0) { $signed = $true; $signedTarget = $target; $usedCert = $cert; break }
+              Write-Host "  failed (exit $LASTEXITCODE)"
+              if ($havePfx) {
+                Write-Host "ATTEMPT /f pfx -> $target"
+                & $signtool sign /v /fd SHA256 /f $pfx /p $pfxPassword $target
+                if ($LASTEXITCODE -eq 0) { $signed = $true; $signedTarget = $target; $usedCert = $cert; break }
+                Write-Host "  failed (exit $LASTEXITCODE)"
+              }
+            }
+            if ($havePfx) { Remove-Item $pfx -Force -ErrorAction SilentlyContinue }
           }
-          if (-not $signed) {
-            Write-Host "=== diagnostics: CurrentUser My store ==="
-            & certutil.exe -user -store My
-            throw "All certificate/signtool combinations failed to sign the package"
+
+          if ($signed) {
+            # If the .appx copy was the one that signed, put it back over the .msix.
+            if ($signedTarget -ne $msix.FullName) {
+              Copy-Item $signedTarget $msix.FullName -Force
+              Write-Host "Signed copy $signedTarget moved back to $($msix.FullName)"
+            }
+            & $signtool verify /v $msix.FullName
+            Export-Certificate -Cert $usedCert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
+            Write-Host "Signed package: $($msix.FullName)"
+            Write-Host "Test cert exported: HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer"
+          } else {
+            Write-Host "=== every combination failed; repeating with /debug for diagnosis ==="
+            $dbg = Join-Path $env:RUNNER_TEMP "signtool-debug.log"
+            & $signtool sign /debug /fd SHA256 /sha1 $certs[0].Thumbprint $msix.FullName > $dbg 2>&1
+            Get-Content $dbg | Select-Object -Last 200
+            throw "All certificate/credential/target combinations failed to sign the package"
           }
-          Export-Certificate -Cert $cert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
-          Write-Host "Signed package: $($msix.FullName)"
-          Write-Host "Test cert exported: HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer"
+          Remove-Item $appxCopy -Force -ErrorAction SilentlyContinue
 
       - name: Verify package contents
         shell: pwsh
