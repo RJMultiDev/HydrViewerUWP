@@ -142,6 +142,13 @@ jobs:
           #     runtime.win-x64.Microsoft.NETCore.App 2.1.30; clrcompression from the rtw64
           #     package's nativeassets).
           $ErrorActionPreference = 'Stop'
+          # TargetPlatformVersion is exported to the environment by the "Select installed
+          # UAP platform version" step. MSBuild treats environment variables as properties,
+          # so it leaks into *any* project built in this step -- including the pure net8.0
+          # ContractPatcher, whose evaluation then calls
+          # GetPlatformSDKLocation('', 10.0.26100.0) and dies with MSB4184. Clear it here;
+          # nothing later in this step needs it.
+          Remove-Item Env:TargetPlatformVersion -ErrorAction SilentlyContinue
           $wt = Join-Path $env:RUNNER_TEMP 'surgery'
           if (Test-Path $wt) { Remove-Item $wt -Recurse -Force }
           New-Item -ItemType Directory -Path $wt | Out-Null
