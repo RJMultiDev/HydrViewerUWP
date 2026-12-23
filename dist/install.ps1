@@ -147,6 +147,21 @@ foreach ($pkgName in @('Microsoft.NET.CoreRuntime.1.1', 'Microsoft.VCLibs.140.00
 # --- 3. the app -------------------------------------------------------------
 Write-Step "Step 3 of 3: install HydrViewerUWP"
 
+# Remove any previous registration FIRST. A stale install (an older build, or one
+# from a registration-manifest attempt) can make Add-AppxPackage fail -- or worse,
+# leave the Start menu launching the OLD app, which crashes with no crash.log
+# because the old build has no logging.
+$existing = Get-AppxPackage -Name 'RJMultiDev.HydrViewerUWP' -ErrorAction SilentlyContinue
+if ($existing) {
+    Write-Host ("  removing previous registration: " + $existing.PackageFullName)
+    try {
+        Remove-AppxPackage -Package $existing.PackageFullName -ErrorAction Stop
+        Write-Ok "previous registration removed"
+    } catch {
+        Write-Wrn ("Remove-AppxPackage failed (continuing): " + ($_.Exception.Message -split "`n")[0])
+    }
+}
+
 try {
     Add-AppxPackage -Path $msixPath -ErrorAction Stop
     Write-Ok "package installed"
@@ -162,11 +177,15 @@ try {
     if ($msg -match '0x80073CF4|dependency|framework|0x80073CF') {
         Write-Host "  -> A framework dependency is missing or the OS architecture does not match (this build is x64 only)." -ForegroundColor Yellow
     }
-    if (Get-AppxPackage -Name 'RJMultiDev.HydrViewerUWP' -ErrorAction SilentlyContinue) {
-        Write-Ok "package is already registered for this user (treating as success)"
-    } else {
-        throw
-    }
+    throw
+}
+
+$pkg = Get-AppxPackage -Name 'RJMultiDev.HydrViewerUWP' -ErrorAction SilentlyContinue
+if ($pkg) {
+    Write-Ok ("registered: " + $pkg.PackageFullName)
+    Write-Host ("  Architecture: " + $pkg.Architecture + "   SignatureKind: " + $pkg.SignatureKind)
+} else {
+    throw "Add-AppxPackage reported success but the package is not registered -- check Event Viewer (Windows Logs -> Application) for AppXDeployment errors."
 }
 
 # --- done -------------------------------------------------------------------

@@ -16,10 +16,18 @@ namespace HydrViewerUWP
     {
         public App()
         {
-            this.InitializeComponent();
-            this.Suspending += OnSuspending;
+            // Subscribe BEFORE InitializeComponent so even a failure while parsing
+            // App.xaml is captured in crash.log instead of killing the process silently.
             this.UnhandledException += OnUnhandledException;
-            AppendLog("App constructor started");
+            // Crashes on background threads never reach Application.UnhandledException;
+            // the process still dies, but the log line survives (AppendAllText is
+            // synchronous and closes the file on every write).
+            AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+
+            AppendLog("=== HydrViewerUWP starting === " + GetIdentityInfo());
+            this.InitializeComponent();
+            AppendLog("App ctor: InitializeComponent done");
+            this.Suspending += OnSuspending;
         }
 
         /// <summary>
@@ -27,6 +35,8 @@ namespace HydrViewerUWP
         /// </summary>
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
+            AppendLog("OnLaunched: entered (prelaunch=" + e.PrelaunchActivated + ", args='" + e.Arguments + "')");
+
             Frame rootFrame = Window.Current.Content as Frame;
 
             // Do not repeat app initialization when the Window already has content,
@@ -50,6 +60,7 @@ namespace HydrViewerUWP
 
                 // Ensure the current window is active.
                 Window.Current.Activate();
+                AppendLog("OnLaunched: window activated");
             }
         }
 
@@ -80,6 +91,35 @@ namespace HydrViewerUWP
         {
             AppendLog("UNHANDLED EXCEPTION: " + (e.Exception != null ? e.Exception.ToString() : e.Message));
             e.Handled = true;
+        }
+
+        /// <summary>
+        /// Last-resort logger for exceptions on non-UI threads. NOTE: the parameter
+        /// type is System.UnhandledExceptionEventArgs, fully qualified because
+        /// Windows.UI.Xaml defines one too (CS0104 otherwise).
+        /// </summary>
+        private static void OnAppDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+        {
+            AppendLog("AppDomain UNHANDLED EXCEPTION (background thread): " +
+                      (e.ExceptionObject != null ? e.ExceptionObject.ToString() : "unknown"));
+        }
+
+        /// <summary>
+        /// Identifies exactly which build and OS produced a log line, so a stale
+        /// registration (an old build without logging, or a different package
+        /// family) can be spotted at a glance.
+        /// </summary>
+        private static string GetIdentityInfo()
+        {
+            try
+            {
+                Package package = Package.Current;
+                return string.Format("package={0}; OS={1}", package.Id.FullName, Environment.OSVersion);
+            }
+            catch
+            {
+                return "identity=unavailable; OS=" + Environment.OSVersion;
+            }
         }
 
         /// <summary>
