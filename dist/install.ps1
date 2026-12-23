@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     Installs, in order:
-      1. the test certificate into the *Trusted Root Certification Authorities*
-         store (CurrentUser, plus LocalMachine when elevated) and verifies it
-         actually landed;
+      1. the test ROOT certificate (a CA certificate) into the *Trusted Root
+         Certification Authorities* store (CurrentUser, plus LocalMachine when
+         elevated) and verifies it actually landed;
       2. the x64 framework dependencies (Microsoft.NET.CoreRuntime.1.1 and
          Microsoft.VCLibs.140.00) that are NOT bundled inside the .msix;
       3. the app package itself.
@@ -50,13 +50,15 @@ if ($os) {
     if ($os.OSArchitecture -notmatch '64-bit') {
         throw "This package is x64-only but your OS reports '$($os.OSArchitecture)'. The package will not apply."
     }
-    if ([version]$os.BuildNumber -lt [version]'10.0.17763') {
+    # BuildNumber is a plain numeric string like '17763' or '22631' -- compare
+    # as an integer, NOT as a [version] (whose major would be 17763, not 10).
+    if ($os.BuildNumber -and [int]$os.BuildNumber -lt 17763) {
         Write-Wrn "Windows build $($os.BuildNumber) is older than 17763 (1809); the manifest may not apply."
     }
 }
 
 # --- 1. certificate ---------------------------------------------------------
-Write-Step "Step 1 of 3: trust the test certificate (Trusted Root store)"
+Write-Step "Step 1 of 3: trust the test ROOT certificate (Trusted Root store)"
 
 $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($cerPath)
 Write-Host ("  Subject   : " + $cert.Subject)
@@ -154,7 +156,7 @@ try {
     if ($msg -match '0x800B0109|0x800B0100|untrusted|not trusted') {
         Write-Host "  -> The signing certificate is not trusted in the ROOT store." -ForegroundColor Yellow
         Write-Host "     Re-run this script; or check manually:" -ForegroundColor Yellow
-        Write-Host "       Get-ChildItem Cert:\CurrentUser\Root | Where-Object { `$_.Subject -eq 'CN=RJMultiDev' }" -ForegroundColor Yellow
+        Write-Host "       Get-ChildItem Cert:\CurrentUser\Root | Where-Object { `$_.Subject -eq 'CN=RJMultiDev Test Root' }" -ForegroundColor Yellow
         Write-Host "     (TrustedPeople is NOT enough -- that is what Add-AppDevPackage.ps1 does.)" -ForegroundColor Yellow
     }
     if ($msg -match '0x80073CF4|dependency|framework|0x80073CF') {

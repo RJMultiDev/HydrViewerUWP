@@ -150,14 +150,17 @@ jobs:
 
           # Two-tier test identity (mirrors how real publishing works):
           #   root "CN=RJMultiDev Test Root" -- a proper CA certificate
-          #     (basicConstraints CA=true, CertSign+CRLSign+DigitalSignature).
-          #     THIS is what users trust (exported as HydrViewerUWP-test-cert.cer).
+          #     (basicConstraints CA=true, CertSign+CRLSign+DigitalSignature,
+          #     Code Signing EKU -- without an explicit EKU the cmdlet stamps
+          #     its default TLS EKUs onto the root, which is sloppy for a
+          #     code-signing anchor). THIS is what users trust (exported as
+          #     HydrViewerUWP-test-cert.cer).
           #   leaf "CN=RJMultiDev"           -- end-entity Code Signing cert issued
           #     by the root via -Signer; its Subject matches the manifest's Identity
           #     Publisher exactly, which signtool requires for Appx signing.
           # Extension syntax per microsoft/Windows-universal-samples
           # (Samples/WebSocket/shared/clientCertGenerator.ps1).
-          $rootCert = New-SelfSignedCertificate -Subject "CN=RJMultiDev Test Root" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST ROOT - not a real publisher" -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage CertSign,CRLSign,DigitalSignature -NotAfter (Get-Date).AddYears(10) -TextExtension @("2.5.29.19={text}CA=true&pathlength=0")
+          $rootCert = New-SelfSignedCertificate -Subject "CN=RJMultiDev Test Root" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST ROOT - not a real publisher" -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage CertSign,CRLSign,DigitalSignature -NotAfter (Get-Date).AddYears(10) -TextExtension @("2.5.29.19={text}CA=true&pathlength=0","2.5.29.37={text}1.3.6.1.5.5.7.3.3")
           $leafCert = New-SelfSignedCertificate -Subject "CN=RJMultiDev" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST leaf - not a real publisher" -Signer $rootCert -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(5) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
           Write-Host "Root cert: $($rootCert.Thumbprint)  Subject: $($rootCert.Subject)"
           Write-Host "Leaf cert: $($leafCert.Thumbprint)  Subject: $($leafCert.Subject)  Issuer: $($leafCert.Issuer)"

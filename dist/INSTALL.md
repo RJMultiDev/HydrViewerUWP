@@ -8,11 +8,12 @@ crash-on-launch are all resolved.
 
 > **TEST identity only.** Windows will warn that the publisher is unknown --
 > that is expected. Do not use this signature for any real distribution.
-> The certificate's Subject is `CN=RJMultiDev`, matching the package's
-> `Identity Publisher` (signtool requires the two to match for Appx signing),
-> so after trusting the `.cer` Windows shows the publisher as "RJMultiDev".
-> It is a proper self-signed **root** (Basic Constraints `CA=TRUE`, Code
-> Signing EKU, valid until **Dec 23 2031**).
+> The `.cer` is a test **root CA** (`CN=RJMultiDev Test Root`, Basic
+> Constraints `CA=TRUE`, valid until **Dec 23 2036**). The package itself is
+> signed by a leaf code-signing certificate (`CN=RJMultiDev`) issued by that
+> root; the leaf's Subject matches the package's `Identity Publisher` (which
+> signtool requires for Appx signing), so after trusting the root Windows
+> shows the publisher as "RJMultiDev".
 
 ## Contents
 
@@ -20,7 +21,7 @@ crash-on-launch are all resolved.
 | --- | --- |
 | `install.ps1` | **Recommended**: one-command installer (cert -> deps -> app, with verification) |
 | `HydrViewerUWP_1.0.0.0_x64.msix` | The signed app package (x64, contains `AppxSignature.p7x`) |
-| `HydrViewerUWP-test-cert.cer` | Public certificate used to sign the package |
+| `HydrViewerUWP-test-cert.cer` | Test **root CA** certificate (public part) -- trust THIS one |
 | `Dependencies\x64\Microsoft.NET.CoreRuntime.1.1.appx` | .NET runtime framework package for UWP apps |
 | `Dependencies\x64\Microsoft.VCLibs.x64.14.00.appx` | VC++ runtime framework package (x64) |
 | `Add-AppDevPackage.ps1` (+ `Add-AppDevPackage.resources\`) | Visual Studio's installer -- **see the warning below** |
@@ -53,7 +54,7 @@ will run the app**.
    Verify it landed (must print a certificate, not nothing):
 
    ```powershell
-   Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Subject -eq 'CN=RJMultiDev' }
+   Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Subject -eq 'CN=RJMultiDev Test Root' }
    ```
 
 2. **Install the x64 framework dependencies:**
@@ -100,7 +101,7 @@ Also make sure:
 
 | Error | Fix |
 | --- | --- |
-| `0x800B0100` / `0x800B0109` (not signed with a trusted certificate / root not trusted) | The certificate is not in the **Root** store for your user. Run `install.ps1`, or redo step 1 and the verification command above. TrustedPeople does not count. |
+| `0x800B0100` / `0x800B0109` (not signed with a trusted certificate / root not trusted) | The test **root** is not in the **Root** store for your user. Run `install.ps1`, or redo step 1 and the verification command above. TrustedPeople does not count. |
 | Dependency / `0x80073CF4`-style errors | Step 2 was skipped, or your OS architecture does not match (this build is x64). |
 | Package does not apply | Your Windows build is older than 17763, or you are on ARM/x86. |
 
@@ -130,6 +131,6 @@ Optionally remove the trusted test certificate afterwards:
 
 ```powershell
 Get-ChildItem Cert:\CurrentUser\Root |
-  Where-Object { $_.Subject -eq 'CN=RJMultiDev' } |
+  Where-Object { $_.Subject -eq 'CN=RJMultiDev Test Root' } |
   ForEach-Object { Remove-Item $_.PSPath }
 ```

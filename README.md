@@ -71,8 +71,9 @@ This resolves:
 - the crash on launch after installing from a manifest — fixed by installing
   the x64 framework dependencies, which are not bundled inside the `.msix`.
 
-The signature is a **test identity only** (a self-signed root, Subject
-`CN=RJMultiDev`, valid to Dec 2031) — do not use it for distribution.
+The signature is a **test identity only** (a two-tier PKI: root CA
+`CN=RJMultiDev Test Root`, valid to Dec 2036, plus the code-signing leaf
+`CN=RJMultiDev` that signs the package) — do not use it for distribution.
 
 ## Building
 
