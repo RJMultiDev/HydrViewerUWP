@@ -124,18 +124,19 @@ jobs:
           # Package.appxmanifest declares Publisher="CN=RJMultiDev", so the test
           # certificate is issued with that exact Subject.
           #
-          # Two further lessons baked into the certificate below (user-reported
-          # install error 0x800B0109 "root certificate is not trusted"):
-          #  * It is issued as a proper self-signed ROOT: basicConstraints CA=TRUE
-          #    (OID 2.5.29.19). Windows' chain engine will not accept a self-signed
-          #    certificate as a trusted anchor for signature validation unless it is
-          #    a valid CA certificate, even when it sits in the Root store.
-          #  * Validity is stretched to 5 years (New-SelfSignedCertificate defaults
-          #    to 1 year) so the committed package outlives the cert.
-          # Users must import the exported .cer into the *Trusted Root Certification
-          # Authorities* store (certutil -user -addstore Root ...). Note: the Visual
-          # Studio Add-AppDevPackage.ps1 only trusts it in *TrustedPeople*, which is
-          # NOT sufficient for Appx deployment -- dist/install.ps1 does it correctly.
+          # Lessons baked in after the user-reported install error 0x800B0109
+          # ("root certificate is not trusted / not in the Trusted Root store"):
+          #  * The identity is a proper two-tier PKI: a real CA root (CA=true)
+          #    plus an end-entity Code Signing leaf. A bare self-signed
+          #    end-entity certificate risks being rejected as a root anchor by
+          #    Windows' chain engine even when imported into the Root store.
+          #  * Validity is stretched (root 10 years, leaf 5 years; the
+          #    New-SelfSignedCertificate default is 1 year).
+          # Users must import the exported root .cer into the *Trusted Root
+          # Certification Authorities* store (certutil -user -addstore Root ...).
+          # Note: the Visual Studio Add-AppDevPackage.ps1 only trusts it in
+          # *TrustedPeople*, which is NOT sufficient for Appx deployment --
+          # dist/install.ps1 does it correctly.
           $ErrorActionPreference = 'Continue'
           $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -147,29 +148,25 @@ jobs:
           if (-not $signtool) { throw "signtool.exe not found under Windows Kits" }
           Write-Host "signtool: $signtool"
 
-          # Two certificate variants (CNG default first, legacy CSP fallback); both
-          # carry the manifest's exact Publisher subject "CN=RJMultiDev".
-          $certs = @()
-          try {
-            $certs += New-SelfSignedCertificate -Subject "CN=RJMultiDev" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST - not a real publisher" -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(5) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3","2.5.29.19={text}")
-          } catch { Write-Host "CNG cert creation failed: $($_.Exception.Message)" }
-          try {
-            $certs += New-SelfSignedCertificate -Subject "CN=RJMultiDev" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST (legacy CSP)" -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(5) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3","2.5.29.19={text}") -Provider "Microsoft Enhanced Cryptographic Provider v1.0"
-          } catch { Write-Host "CSP cert creation failed: $($_.Exception.Message)" }
-          if ($certs.Count -lt 1) { throw "Could not create any test certificate" }
+          # Two-tier test identity (mirrors how real publishing works):
+          #   root "CN=RJMultiDev Test Root" -- a proper CA certificate
+          #     (basicConstraints CA=true, CertSign+CRLSign+DigitalSignature).
+          #     THIS is what users trust (exported as HydrViewerUWP-test-cert.cer).
+          #   leaf "CN=RJMultiDev"           -- end-entity Code Signing cert issued
+          #     by the root via -Signer; its Subject matches the manifest's Identity
+          #     Publisher exactly, which signtool requires for Appx signing.
+          # Extension syntax per microsoft/Windows-universal-samples
+          # (Samples/WebSocket/shared/clientCertGenerator.ps1).
+          $rootCert = New-SelfSignedCertificate -Subject "CN=RJMultiDev Test Root" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST ROOT - not a real publisher" -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage CertSign,CRLSign,DigitalSignature -NotAfter (Get-Date).AddYears(10) -TextExtension @("2.5.29.19={text}CA=true&pathlength=0")
+          $leafCert = New-SelfSignedCertificate -Subject "CN=RJMultiDev" -CertStoreLocation "Cert:\CurrentUser\My" -FriendlyName "HydrViewerUWP TEST leaf - not a real publisher" -Signer $rootCert -KeyAlgorithm RSA -HashAlgorithm SHA256 -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(5) -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+          Write-Host "Root cert: $($rootCert.Thumbprint)  Subject: $($rootCert.Subject)"
+          Write-Host "Leaf cert: $($leafCert.Thumbprint)  Subject: $($leafCert.Subject)  Issuer: $($leafCert.Issuer)"
 
-          $signed = $false
-          $usedCert = $null
-          foreach ($cert in $certs) {
-            Write-Host "Trying cert $($cert.Thumbprint) ($($cert.FriendlyName)), Subject: $($cert.Subject)"
-            & $signtool sign /v /fd SHA256 /sha1 $cert.Thumbprint $msix.FullName
-            if ($LASTEXITCODE -eq 0) { $signed = $true; $usedCert = $cert; break }
-            Write-Host "  sign failed (exit $LASTEXITCODE)"
-          }
-          if (-not $signed) {
+          & $signtool sign /v /fd SHA256 /sha1 $leafCert.Thumbprint $msix.FullName
+          if ($LASTEXITCODE -ne 0) {
             Write-Host "=== diagnostics: CurrentUser My store ==="
             & certutil.exe -user -store My
-            throw "Signing failed with both certificate variants"
+            throw "Signing failed with the test leaf certificate"
           }
           # signtool verify reports "chain terminated in a root certificate which is
           # not trusted" on the build machine because the throwaway test root is not
@@ -180,9 +177,9 @@ jobs:
           $verifyExit = $LASTEXITCODE
           $global:LASTEXITCODE = 0
           Write-Host "signtool verify exit: $verifyExit (non-zero is expected: the self-signed test root is not trusted on the build machine; the package IS signed)"
-          Export-Certificate -Cert $usedCert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
+          Export-Certificate -Cert $rootCert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
           Write-Host "Signed package: $($msix.FullName)"
-          Write-Host "Test cert exported: HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer"
+          Write-Host "Test ROOT cert exported (this is the one users trust): HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer"
           exit 0
 
       - name: Verify package contents
