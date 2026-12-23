@@ -40,7 +40,28 @@ HydrViewerUWP/
   Rendering/PdfPageRenderer.cs# Windows.Data.Pdf -> BitmapImage at a target width
   Assets/                     # Tile / splash / store logos
 .github/workflows/build.yml   # Builds on a Windows GitHub runner
+dist/                         # Prebuilt test-signed package + INSTALL.md
 ```
+
+## Install a prebuilt package (test-signed)
+
+[`dist/`](dist/) contains a **test-signed x64 `.msix`** produced by CI, the
+throwaway signing certificate, the x64 framework packages the app needs
+(`Microsoft.NET.CoreRuntime.1.1`, `Microsoft.VCLibs.x64.14.00`), and a
+one-stop installer script. **[dist/INSTALL.md](dist/INSTALL.md)** walks through
+the three-command install: trust the test certificate, install the framework
+dependencies, then `Add-AppxPackage` the `.msix`.
+
+Doing all three resolves:
+
+- `0x800B0100` — "this package is not signed with a trusted certificate"
+  (fixed by trusting `HydrViewerUWP-test-cert.cer`), and
+- the crash on launch after installing from a manifest
+  (fixed by installing the x64 framework dependencies, which are not bundled
+  inside the `.msix`).
+
+The signature is a **test identity only** (Subject `CN=RJMultiDev`) — do not
+use it for distribution.
 
 ## Building
 

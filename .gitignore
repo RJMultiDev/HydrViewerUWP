@@ -33,3 +33,7 @@ project.lock.json
 # OS
 .DS_Store
 Thumbs.db
+# Test-signed packages intentionally committed under dist/ (see dist/INSTALL.md)
+!dist/**/*.msix
+!dist/**/*.cer
+!dist/**/*.appx
