@@ -106,6 +106,40 @@ jobs:
           /verbosity:normal
           /nologo
 
+      - name: Sign package with test certificate
+        shell: powershell
+        run: |
+          # The package ships unsigned, so Windows refuses to install it with
+          # 0x800B0100 "not signed with a trusted certificate". Sign it with a
+          # throwaway self-signed test certificate so the artifact is installable
+          # once the user trusts the exported public certificate (.cer). This is a
+          # TEST identity only -- it is not, and must not be, a real publisher.
+          # Use Windows PowerShell 5.1: New-SelfSignedCertificate / Export-Certificate
+          # live in the WinPS PKI module and are not guaranteed under pwsh (Core).
+          $cert = New-SelfSignedCertificate `
+            -Subject "CN=HydrViewerUWP Test Signing" `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
+            -FriendlyName "HydrViewerUWP TEST - not a real publisher" `
+            -KeyAlgorithm RSA -HashAlgorithm SHA256 `
+            -KeyUsage DigitalSignature `
+            -TextExtension @("2.5.27.37={text}1.3.6.1.5.5.7.3.3")
+          Write-Host "Test cert thumbprint: $($cert.Thumbprint)"
+          Export-Certificate -Cert $cert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
+
+          $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $msix) { throw "No .msix found to sign" }
+
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found under Windows Kits" }
+          Write-Host "Using signtool: $($signtool.FullName)"
+
+          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix.FullName
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
+          & $signtool.FullName verify /v $msix.FullName
+          Write-Host "Signed package: $($msix.FullName)"
+
       - name: Verify package contents
         shell: pwsh
         run: |
