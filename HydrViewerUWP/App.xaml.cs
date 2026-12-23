@@ -18,6 +18,8 @@ namespace HydrViewerUWP
         {
             this.InitializeComponent();
             this.Suspending += OnSuspending;
+            this.UnhandledException += OnUnhandledException;
+            AppendLog("App constructor started");
         }
 
         /// <summary>
@@ -43,6 +45,7 @@ namespace HydrViewerUWP
                 {
                     // Pass the launch arguments (file path / URI) to the main page.
                     rootFrame.Navigate(typeof(MainPage), e.Arguments);
+                    AppendLog("MainPage navigated");
                 }
 
                 // Ensure the current window is active.
@@ -66,6 +69,41 @@ namespace HydrViewerUWP
             var deferral = e.SuspendingOperation.GetDeferral();
             // TODO: Save application state and stop any background activity.
             deferral.Complete();
+        }
+
+        /// <summary>
+        /// Records otherwise-unhandled exceptions to crash.log and keeps the process
+        /// alive so the window does not disappear abruptly. Diagnostics only: the
+        /// handler itself must never be the reason an app fails.
+        /// </summary>
+        private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            AppendLog("UNHANDLED EXCEPTION: " + (e.Exception != null ? e.Exception.ToString() : e.Message));
+            e.Handled = true;
+        }
+
+        /// <summary>
+        /// Best-effort diagnostic log written to the app's LocalState folder, i.e.
+        /// %LOCALAPPDATA%\Packages\RJMultiDev.HydrViewerUWP_*\LocalState\HydrViewerUWP\crash.log.
+        /// If the app crashes on launch, this is the first file to inspect: it shows
+        /// how far startup got and the full exception text of anything unhandled.
+        /// </summary>
+        private static void AppendLog(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "HydrViewerUWP");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(
+                    System.IO.Path.Combine(dir, "crash.log"),
+                    string.Format("[{0:O}] {1}{2}", DateTime.Now, message, Environment.NewLine));
+            }
+            catch
+            {
+                // Logging must never be the reason an app fails.
+            }
         }
     }
 }
