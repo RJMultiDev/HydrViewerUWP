@@ -116,29 +116,66 @@ jobs:
           # TEST identity only -- it is not, and must not be, a real publisher.
           # Use Windows PowerShell 5.1: New-SelfSignedCertificate / Export-Certificate
           # live in the WinPS PKI module and are not guaranteed under pwsh (Core).
-          $cert = New-SelfSignedCertificate `
-            -Subject "CN=HydrViewerUWP Test Signing" `
-            -CertStoreLocation "Cert:\CurrentUser\My" `
-            -FriendlyName "HydrViewerUWP TEST - not a real publisher" `
-            -KeyAlgorithm RSA -HashAlgorithm SHA256 `
-            -KeyUsage DigitalSignature `
-            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
-          Write-Host "Test cert thumbprint: $($cert.Thumbprint)"
-          Export-Certificate -Cert $cert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
-
+          #
+          # Two certificate variants are tried, legacy CSP first: keys created by
+          # New-SelfSignedCertificate under CNG (the default) make signtool fail with
+          # "SignerSign() failed (-2147024885/0x8007000b)" on some SDK builds, while
+          # the classic CSP provider signs reliably. Every installed signtool version
+          # is offered as a fallback, newest first.
           $msix = Get-ChildItem -Recurse HydrViewerUWP\AppPackages -Filter *.msix |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $msix) { throw "No .msix found to sign" }
+          Write-Host "Package to sign: $($msix.FullName)"
 
-          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object LastWriteTime -Descending | Select-Object -First 1
-          if (-not $signtool) { throw "signtool.exe not found under Windows Kits" }
-          Write-Host "Using signtool: $($signtool.FullName)"
+          $signtools = @(Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending)
+          if ($signtools.Count -lt 1) { throw "signtool.exe not found under Windows Kits" }
 
-          & $signtool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix.FullName
-          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
-          & $signtool.FullName verify /v $msix.FullName
+          $certs = @()
+          try {
+            $certs += New-SelfSignedCertificate `
+              -Subject "CN=HydrViewerUWP Test Signing" `
+              -CertStoreLocation "Cert:\CurrentUser\My" `
+              -FriendlyName "HydrViewerUWP TEST (legacy CSP)" `
+              -KeyUsage DigitalSignature `
+              -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3") `
+              -Provider "Microsoft Enhanced Cryptographic Provider v1.0"
+          } catch { Write-Host "CSP cert creation failed: $($_.Exception.Message)" }
+          try {
+            $certs += New-SelfSignedCertificate `
+              -Subject "CN=HydrViewerUWP Test Signing" `
+              -CertStoreLocation "Cert:\CurrentUser\My" `
+              -FriendlyName "HydrViewerUWP TEST (CNG)" `
+              -KeyAlgorithm RSA -HashAlgorithm SHA256 `
+              -KeyUsage DigitalSignature `
+              -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3")
+          } catch { Write-Host "CNG cert creation failed: $($_.Exception.Message)" }
+          if ($certs.Count -lt 1) { throw "Could not create any test certificate" }
+
+          $signed = $false
+          foreach ($cert in $certs) {
+            Write-Host "Trying cert $($cert.Thumbprint) ($($cert.FriendlyName))"
+            foreach ($st in $signtools) {
+              Write-Host "  signtool: $($st.FullName)"
+              & $st.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $msix.FullName
+              if ($LASTEXITCODE -eq 0) {
+                $signed = $true
+                Write-Host "  signed OK"
+                & $st.FullName verify /v $msix.FullName
+                break
+              }
+              Write-Host "  sign failed (exit $LASTEXITCODE)"
+            }
+            if ($signed) { break }
+          }
+          if (-not $signed) {
+            Write-Host "=== diagnostics: CurrentUser My store ==="
+            & certutil.exe -user -store My
+            throw "All certificate/signtool combinations failed to sign the package"
+          }
+          Export-Certificate -Cert $cert -FilePath "HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer" | Out-Null
           Write-Host "Signed package: $($msix.FullName)"
+          Write-Host "Test cert exported: HydrViewerUWP\AppPackages\HydrViewerUWP-test-cert.cer"
 
       - name: Verify package contents
         shell: pwsh
