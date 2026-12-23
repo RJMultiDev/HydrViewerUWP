@@ -76,7 +76,7 @@ namespace HydrViewerUWP
         /// alive so the window does not disappear abruptly. Diagnostics only: the
         /// handler itself must never be the reason an app fails.
         /// </summary>
-        private void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
+        private void OnUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             AppendLog("UNHANDLED EXCEPTION: " + (e.Exception != null ? e.Exception.ToString() : e.Message));
             e.Handled = true;
